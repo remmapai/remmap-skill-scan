@@ -2,7 +2,7 @@
 
 Offline, zero-dependency static security scanner for **AI agent skills** (`SKILL.md`), **agent instruction files** (`AGENTS.md`, `CLAUDE.md`, `.cursorrules`, `.cursor/rules/*.mdc`, `copilot-instructions.md`), **agent manifests** (`agent.json`, `a2a.json`, `openclaw.json`, `plugin.json`), and **MCP server configs** (`mcp.json`, `claude_desktop_config.json`).
 
-Ships as a Python 3.10+ CLI, SARIF 2.1.0 emitter, composite GitHub Action, `SKILL.md`, and offline read-only stdio MCP server with zero runtime dependencies.
+Current release: **v0.3.0** with **30 built-in rules (`SKL000`–`SKL029`)**. Ships as a Python 3.10+ CLI, SARIF 2.1.0 and AWS Security Hub (ASFF) emitter, composite GitHub Action, `SKILL.md`, and offline read-only stdio MCP server with zero runtime dependencies.
 
 ## Why remmap-skill-scan?
 
@@ -11,7 +11,15 @@ Third-party agent skills, prompt packs, and MCP configs run with high trust insi
 ## Installation
 
 ```bash
+# PyPI
 pip install remmap-skill-scan
+
+# Homebrew (macOS / Linux)
+brew install remmapai/tap/remmap-skill-scan
+
+# Scoop (Windows)
+scoop bucket add remmap https://github.com/remmapai/scoop-bucket
+scoop install remmap/remmap-skill-scan
 ```
 
 Or run directly from source:
@@ -27,13 +35,23 @@ remmap-skill-scan --version
 # Scan a file or directory (auto-detects skill, instructions, manifest, or mcp)
 remmap-skill-scan scan .
 
+# Scan a packaged skill bundle (.zip) directly
+remmap-skill-scan scan skill-bundle.zip
+
 # Emit JSON or SARIF 2.1.0 for GitHub Code Scanning
 remmap-skill-scan scan skills/ --format sarif --output skill-scan.sarif
+
+# Opt-in OSV.dev CVE check for pinned dependencies (SKL029)
+remmap-skill-scan scan . --check-osv
+
+# Gate CI on the 0-100 risk score or the plain verdict
+remmap-skill-scan scan . --min-score 80
+remmap-skill-scan scan . --fail-on-verdict caution
 
 # Gate CI on warnings as well as errors
 remmap-skill-scan scan . --fail-on warning
 
-# List all 27 built-in rules (SKL000-SKL026)
+# List all 30 built-in rules (SKL000-SKL029)
 
 # Record current findings as a baseline, then fail only on new findings
 remmap-skill-scan scan . --write-baseline .skill-scan-baseline.json
@@ -44,7 +62,7 @@ remmap-skill-scan list-rules
 remmap-skill-scan mcp-server
 ```
 
-## Rule Catalog (27 Rules)
+## Rule Catalog (30 Rules)
 
 | Rule | Severity | Category | Description |
 | --- | --- | --- | --- |
@@ -75,6 +93,9 @@ remmap-skill-scan mcp-server
 | `SKL024` | warning | injection | Instruction to fetch remote content and follow it as instructions |
 | `SKL025` | warning | exfiltration | Markdown image URL that can transmit data when rendered |
 | `SKL026` | warning | obfuscation | Mixed-script word using Cyrillic or Greek homoglyphs |
+| `SKL027` | error | supply-chain | Unsafe archive entry or zip-slip path traversal |
+| `SKL028` | warning | archive | Archive scan limit reached |
+| `SKL029` | error | supply-chain | Known vulnerability (OSV.dev) in declared dependency |
 
 ## Suppressions and Baselines
 
@@ -90,17 +111,32 @@ A directive naming an unknown rule id is reported as SKL000. Use `--no-inline-su
 ## GitHub Action
 
 ```yaml
-- uses: remmapai/remmap-skill-scan@v0.2.0
-  with:
-    path: "."
-    fail-on: "error"
-    sarif-file: "skill-scan.sarif"
+name: Skill security scan
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  skill-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: remmapai/remmap-skill-scan@v0.3.0
+        with:
+          path: "."
+          fail-on: "error"
+          sarif-file: "skill-scan.sarif"
+
+      - name: Upload SARIF to GitHub Code Scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: skill-scan.sarif
 ```
-
-## License
-
-MIT — part of the [RemMap](https://remmap.com/tools) open-source security ecosystem.
-
 
 ## What's New in v0.3.0
 
@@ -116,3 +152,10 @@ Emit AWS Security Finding Format (`ASFF 2018-10-08`) JSON directly at $0 and ing
 remmap-skill-scan scan . --format asff --aws-account-id 123456789012 --aws-region us-east-1 --output findings.asff.json
 aws securityhub batch-import-findings --findings file://<(jq '.Findings' findings.asff.json)
 ```
+
+## License
+
+MIT — see [LICENSE](LICENSE). Part of the [RemMap](https://remmap.com/tools) open-source security ecosystem.
+
+- Maintainer: RemMap (`contact@remmap.com`)
+- Tools: https://remmap.com/tools
