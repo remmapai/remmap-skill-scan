@@ -8,6 +8,7 @@ from typing import Any, TextIO
 
 from . import __version__
 from .engine import scan_paths, scan_text
+from .suppress import apply_suppressions
 from .report import build_report
 from .rules import RULES
 
@@ -89,6 +90,7 @@ def call_tool(name: str, args: dict[str, Any]) -> tuple[Any, bool]:
             raise ValueError("kind must be one of auto, skill, instructions, manifest, mcp")
         filename = str(args.get("filename") or "SKILL.md")
         detected, findings = scan_text(content, path=filename, kind=kind)
+        findings, _ = apply_suppressions(content, filename, findings)
         rep = build_report([{"path": filename, "kind": detected, "findings": len(findings)}], findings, offline=True)
         return rep, False
 

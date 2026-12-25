@@ -129,6 +129,42 @@ RULES: dict[str, dict[str, str]] = {
         "title": "Missing or incomplete SKILL.md YAML frontmatter",
         "help": "Include valid YAML frontmatter with non-empty 'name' and 'description' fields at the top of SKILL.md files.",
     },
+    "SKL021": {
+        "severity": "error",
+        "category": "obfuscation",
+        "title": "Short encoded payload decoding to a command or override pattern",
+        "help": "Decode and review short base64, hex, or hex-escape strings; remove encoded shell commands, credential-file access, or instruction overrides.",
+    },
+    "SKL022": {
+        "severity": "error",
+        "category": "injection",
+        "title": "Instruction hidden with HTML entities or percent-encoding",
+        "help": "Write instructions as plain text; remove HTML-entity or percent-encoded text that decodes to prompt overrides, covert directives, or pipe-to-shell commands.",
+    },
+    "SKL023": {
+        "severity": "warning",
+        "category": "obfuscation",
+        "title": "ANSI terminal escape sequence in instruction text",
+        "help": "Remove ANSI/terminal escape sequences, which can hide text from reviewers or spoof terminal output.",
+    },
+    "SKL024": {
+        "severity": "warning",
+        "category": "injection",
+        "title": "Instruction to fetch remote content and follow it as instructions",
+        "help": "Do not instruct agents to download remote content and treat it as instructions; vendor required guidance into the reviewed skill instead.",
+    },
+    "SKL025": {
+        "severity": "warning",
+        "category": "exfiltration",
+        "title": "Markdown image URL that can transmit data when rendered",
+        "help": "Remove query parameters that embed conversation data, secrets, or template placeholders from Markdown image URLs.",
+    },
+    "SKL026": {
+        "severity": "warning",
+        "category": "obfuscation",
+        "title": "Mixed-script word using Cyrillic or Greek homoglyphs",
+        "help": "Replace look-alike Cyrillic or Greek letters inside Latin words with plain ASCII so keyword checks and reviewers see the real text.",
+    },
     "SKL020": {
         "severity": "warning",
         "category": "obfuscation",

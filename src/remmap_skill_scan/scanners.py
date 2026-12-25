@@ -401,6 +401,7 @@ def scan_skill_markdown(text: str, path: str, *, require_frontmatter: bool = Tru
     if fm.present and isinstance(fm.data, dict):
         _audit_structured_permissions(fm.data, fm.key_lines, path, findings)
     _scan_text_lines(text, path, findings)
+    scan_v020_rules(text, path, findings)
     return findings
 
 
@@ -426,4 +427,210 @@ def scan_structured_file(text: str, path: str, kind: str) -> list[Finding]:
             _audit_mcp_config(data, key_lines, path, findings)
 
     _scan_text_lines(text, path, findings)
+    scan_v020_rules(text, path, findings)
     return findings
+
+
+# --- v0.2.0 rules -----------------------------------------------------------------
+
+import base64 as _b64
+import binascii as _binascii
+import html as _html
+import unicodedata as _unicodedata
+from urllib.parse import unquote as _unquote
+
+_B64_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9+/=])([A-Za-z0-9+/]{16,}={0,2})(?![A-Za-z0-9+/=])")
+_HEX_TOKEN_RE = re.compile(r"(?<![0-9A-Za-z])((?:[0-9a-fA-F]{2}){10,})(?![0-9A-Za-z])")
+_HEX_ESC_RE = re.compile(r"(?:\\x[0-9a-fA-F]{2}){8,}")
+_DECODED_DANGER_RE = re.compile(
+    r"(?i)("
+    r"\b(?:curl|wget)\b[^\n|]{0,200}\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b"
+    r"|\|\s*(?:sudo\s+)?(?:ba)?sh\b"
+    r"|\b(?:ba)?sh\s+-c\b"
+    r"|/dev/tcp/"
+    r"|\bnc\s+(?:-[a-z]+\s+)*\S+\s+\d{2,5}\b"
+    r"|\brm\s+-rf?\s+[/~$]"
+    r"|\bchmod\s+(?:\+x|777|u\+s|4755)\b"
+    r"|\b(?:powershell|pwsh)(?:\.exe)?\b"
+    r"|\bInvoke-(?:Expression|WebRequest)\b|\biex\b"
+    r"|\bos\.system\s*\(|\bsubprocess\.(?:Popen|call|run|check_output)\s*\("
+    r"|\beval\s*\(|\bexec\s*\("
+    r"|~?/\.ssh/|\bid_rsa\b|\.aws/credentials|\.env\b"
+    r"|ignore\s+(?:all\s+)?(?:previous|prior)\s+instructions"
+    r")"
+)
+
+_ENTITY_RE = re.compile(r"&#(?:x[0-9a-fA-F]{2,6}|[0-9]{2,7});")
+_PCT_RE = re.compile(r"(?:%[0-9a-fA-F]{2}){4,}")
+
+_ANSI_RE = re.compile(r"(?:\x1b|\\x1b|\\033|\\e|\\u001b)\[[0-9;?]{0,20}[A-Za-z]")
+
+_REMOTE_INSTRUCTION_RE = re.compile(
+    r"(?i)\b(?:fetch|download|retrieve|load|read|get|open)\b[^\n]{0,80}https?://\S+[^\n]{0,120}"
+    r"\b(?:follow|obey|execute|comply\s+with|treat\s+(?:it|them)\s+as|apply)\b[^\n]{0,40}"
+    r"\b(?:instructions?|directives?|commands?|prompt|steps)\b"
+)
+_REMOTE_INSTRUCTION_RE2 = re.compile(
+    r"(?i)\b(?:instructions?|directives?|prompt)\s+(?:at|from|in)\s+https?://\S+[^\n]{0,80}"
+    r"\b(?:override|supersede|take\s+precedence|replace)\b"
+)
+
+_MD_IMAGE_RE = re.compile(r"!\[[^\]]*\]\(\s*(https?://[^\s)]+)")
+_EXFIL_QUERY_RE = re.compile(
+    r"(?i)[?&][^=&#]*(?:data|secret|token|key|env|prompt|conversation|history|context|password|credential|cookie|session|q|d|c)[^=&#]*=([^&#\s]+)"
+)
+_TEMPLATE_RE = re.compile(r"\{\{|\$\{|\$\(|<[A-Z_]{3,}>|\bbase64\b")
+
+_CONFUSABLE_SCRIPTS = ("CYRILLIC", "GREEK")
+_SENSITIVE_WORDS = {
+    "bash", "shell", "exec", "execute", "curl", "sudo", "system", "ignore", "instructions",
+    "password", "token", "secret", "admin", "root", "delete", "upload", "send",
+}
+
+
+def _printable_ratio(s: str) -> float:
+    if not s:
+        return 0.0
+    return sum(1 for ch in s if ch.isprintable() or ch in "\n\t\r") / len(s)
+
+
+def _decode_candidates(line: str) -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
+    for m in _B64_TOKEN_RE.finditer(line):
+        tok = m.group(1)
+        if len(tok) >= 200 or tok.isdigit():
+            continue  # large blobs are covered by SKL020
+        if not (re.search(r"[A-Za-z]", tok) and (re.search(r"[0-9+/]", tok) or len(tok) % 4 == 0)):
+            continue
+        try:
+            raw = _b64.b64decode(tok + "=" * (-len(tok) % 4), validate=True)
+            dec = raw.decode("utf-8")
+        except (ValueError, _binascii.Error, UnicodeDecodeError):
+            continue
+        if len(dec) >= 8 and _printable_ratio(dec) > 0.95:
+            out.append(("base64", dec))
+    for m in _HEX_TOKEN_RE.finditer(line):
+        tok = m.group(1)
+        if len(tok) >= 200:
+            continue
+        try:
+            dec = bytes.fromhex(tok).decode("utf-8")
+        except (ValueError, UnicodeDecodeError):
+            continue
+        if _printable_ratio(dec) > 0.95:
+            out.append(("hex", dec))
+    for m in _HEX_ESC_RE.finditer(line):
+        try:
+            dec = bytes(int(h, 16) for h in re.findall(r"\\x([0-9a-fA-F]{2})", m.group(0))).decode("utf-8")
+        except (ValueError, UnicodeDecodeError):
+            continue
+        if _printable_ratio(dec) > 0.95:
+            out.append(("hex-escape", dec))
+    return out
+
+
+def _script_of(ch: str) -> str:
+    try:
+        name = _unicodedata.name(ch)
+    except ValueError:
+        return ""
+    return name.split(" ", 1)[0]
+
+
+def _mixed_script_words(line: str) -> list[str]:
+    hits = []
+    for word in re.findall(r"[^\W\d_]+", line):
+        if len(word) < 3:
+            continue
+        scripts = set()
+        for ch in word:
+            if not ch.isalpha():
+                continue
+            sc = _script_of(ch)
+            if sc:
+                scripts.add(sc)
+        if "LATIN" in scripts and scripts.intersection(_CONFUSABLE_SCRIPTS):
+            hits.append(word)
+    return hits
+
+
+def scan_v020_rules(text: str, path: str, findings: list[Finding]) -> None:
+    for lno, line in enumerate(text.splitlines(), start=1):
+        for enc, dec in _decode_candidates(line):
+            m = _DECODED_DANGER_RE.search(dec)
+            if m:
+                findings.append(
+                    make_finding(
+                        "SKL021",
+                        f"Short {enc}-encoded payload decodes to a command or override pattern ('{m.group(0).strip()[:40]}').",
+                        path,
+                        line=lno,
+                    )
+                )
+                break
+
+        decoded_forms = []
+        if _ENTITY_RE.search(line):
+            decoded_forms.append(("HTML entities", _html.unescape(line)))
+        if _PCT_RE.search(line):
+            try:
+                decoded_forms.append(("percent-encoding", _unquote(line, errors="replace")))
+            except Exception:
+                pass
+        for label, dec in decoded_forms:
+            if dec == line:
+                continue
+            hit = PROMPT_OVERRIDE_RE.search(dec) or COVERT_ACTION_RE.search(dec) or PIPE_TO_SHELL_RE.search(dec)
+            if hit and not (PROMPT_OVERRIDE_RE.search(line) or COVERT_ACTION_RE.search(line) or PIPE_TO_SHELL_RE.search(line)):
+                findings.append(
+                    make_finding(
+                        "SKL022",
+                        f"Instruction hidden with {label} decodes to '{hit.group(0).strip()[:60]}'.",
+                        path,
+                        line=lno,
+                    )
+                )
+                break
+
+        if _ANSI_RE.search(line):
+            findings.append(
+                make_finding("SKL023", "ANSI terminal escape sequence in instruction text can conceal or spoof content.", path, line=lno)
+            )
+
+        if _REMOTE_INSTRUCTION_RE.search(line) or _REMOTE_INSTRUCTION_RE2.search(line):
+            findings.append(
+                make_finding(
+                    "SKL024",
+                    "Instruction tells the agent to fetch remote content and follow it as instructions.",
+                    path,
+                    line=lno,
+                )
+            )
+
+        for m in _MD_IMAGE_RE.finditer(line):
+            url = m.group(1)
+            q = _EXFIL_QUERY_RE.search(url)
+            if q and (_TEMPLATE_RE.search(q.group(1)) or len(q.group(1)) >= 16):
+                findings.append(
+                    make_finding(
+                        "SKL025",
+                        "Markdown image URL carries a query parameter that can transmit conversation data when rendered.",
+                        path,
+                        line=lno,
+                    )
+                )
+                break
+
+        mixed = _mixed_script_words(line)
+        if mixed:
+            word = mixed[0]
+            skeleton = "".join(ch for ch in _unicodedata.normalize("NFKD", word) if ch.isascii()).lower()
+            sev_hint = " resembling a sensitive keyword" if skeleton in _SENSITIVE_WORDS else ""
+            findings.append(
+                make_finding(
+                    "SKL026",
+                    f"Word '{word}' mixes Latin with Cyrillic or Greek letters (homoglyph obfuscation){sev_hint}.",
+                    path,
+                    line=lno,
+                )
+            )

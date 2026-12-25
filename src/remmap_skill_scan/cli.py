@@ -9,6 +9,7 @@ from pathlib import Path
 
 from . import __version__
 from .engine import scan_paths
+from .suppress import load_baseline, write_baseline
 from .mcp_server import serve as serve_mcp
 from .report import render
 from .rules import RULES, Finding, exceeds_threshold
@@ -44,6 +45,13 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Exit 2 if any finding is at or above this severity (default: error).",
     )
     p_scan.add_argument("--output", "-o", help="Write report to a file instead of stdout.")
+    p_scan.add_argument("--baseline", help="JSON baseline (a previous JSON report or baseline file); matching findings are omitted.")
+    p_scan.add_argument("--write-baseline", metavar="FILE", help="Write current findings to FILE as a baseline and exit 0.")
+    p_scan.add_argument(
+        "--no-inline-suppressions",
+        action="store_true",
+        help="Do not honor 'remmap-skill-scan:ignore' comments in scanned files.",
+    )
 
     p_rules = sub.add_parser("list-rules", help="List all built-in security rules.")
     p_rules.add_argument("--format", dest="fmt", choices=("text", "json"), default="text")
@@ -73,7 +81,29 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "scan":
         try:
-            rep = scan_paths(args.paths, kind=args.kind)
+            baseline = load_baseline(args.baseline) if args.baseline else None
+            rep = scan_paths(
+                args.paths,
+                kind=args.kind,
+                baseline=baseline,
+                inline_suppressions=not args.no_inline_suppressions,
+            )
+            if args.write_baseline:
+                write_baseline(
+                    args.write_baseline,
+                    [
+                        Finding(
+                            rule_id=f["rule_id"],
+                            severity=f["severity"],
+                            message=f["message"],
+                            path=f["path"],
+                            line=f.get("line"),
+                        )
+                        for f in rep["findings"]
+                    ],
+                )
+                sys.stdout.write(f"wrote baseline with {len(rep['findings'])} finding(s) to {args.write_baseline}\n")
+                return 0
         except FileNotFoundError as exc:
             sys.stderr.write(f"error: {exc}\n")
             return 1

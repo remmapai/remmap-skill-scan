@@ -44,6 +44,10 @@ def render_text(rep: dict[str, Any]) -> str:
         f"files={s['files']}, findings={s['findings']}, "
         f"error={s['error']}, warning={s['warning']}, info={s['info']}"
     ]
+    sup = s.get("suppressed_inline", 0)
+    base = s.get("baselined", 0)
+    if sup or base:
+        lines.append(f"  suppressed: inline={sup}, baseline={base}")
     for f in rep["files"]:
         lines.append(f"  {f['path']}: kind={f.get('kind', 'unknown')}, findings={f.get('findings', 0)}")
     for f in rep["findings"]:

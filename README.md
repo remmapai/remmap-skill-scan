@@ -33,14 +33,18 @@ remmap-skill-scan scan skills/ --format sarif --output skill-scan.sarif
 # Gate CI on warnings as well as errors
 remmap-skill-scan scan . --fail-on warning
 
-# List all 21 built-in rules (SKL000-SKL020)
+# List all 27 built-in rules (SKL000-SKL026)
+
+# Record current findings as a baseline, then fail only on new findings
+remmap-skill-scan scan . --write-baseline .skill-scan-baseline.json
+remmap-skill-scan scan . --baseline .skill-scan-baseline.json
 remmap-skill-scan list-rules
 
 # Start the offline read-only stdio MCP server
 remmap-skill-scan mcp-server
 ```
 
-## Rule Catalog (21 Rules)
+## Rule Catalog (27 Rules)
 
 | Rule | Severity | Category | Description |
 | --- | --- | --- | --- |
@@ -65,11 +69,28 @@ remmap-skill-scan mcp-server
 | `SKL018` | warning | governance | Cross-tool shadowing or built-in tool impersonation |
 | `SKL019` | warning | governance | Missing or incomplete `SKILL.md` YAML frontmatter (`name`/`description`) |
 | `SKL020` | warning | obfuscation | Large opaque base64 or hex payload (>=200 chars) |
+| `SKL021` | error | obfuscation | Short base64, hex, or hex-escape payload that decodes to a command or override pattern |
+| `SKL022` | error | injection | Instruction hidden with HTML entities or percent-encoding |
+| `SKL023` | warning | obfuscation | ANSI terminal escape sequence in instruction text |
+| `SKL024` | warning | injection | Instruction to fetch remote content and follow it as instructions |
+| `SKL025` | warning | exfiltration | Markdown image URL that can transmit data when rendered |
+| `SKL026` | warning | obfuscation | Mixed-script word using Cyrillic or Greek homoglyphs |
+
+## Suppressions and Baselines
+
+Inline comments suppress specific findings during review of accepted risks:
+
+- `remmap-skill-scan:ignore` suppresses every rule on the same line.
+- `remmap-skill-scan:ignore SKL007` suppresses one rule on the same line (comma-separate several ids).
+- `remmap-skill-scan:ignore-next-line SKL004` applies to the following line.
+- `remmap-skill-scan:ignore-file SKL019` applies to the whole file.
+
+A directive naming an unknown rule id is reported as SKL000. Use `--no-inline-suppressions` to audit with suppressions disabled. `--write-baseline FILE` stores the current findings; `--baseline FILE` omits findings already in that file (a previous `--format json` report also works). Reports include counts of suppressed and baselined findings.
 
 ## GitHub Action
 
 ```yaml
-- uses: remmapai/remmap-skill-scan@v0.1.0
+- uses: remmapai/remmap-skill-scan@v0.2.0
   with:
     path: "."
     fail-on: "error"

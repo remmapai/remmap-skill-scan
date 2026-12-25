@@ -8,6 +8,7 @@ from typing import Any
 from .report import build_report
 from .rules import Finding, make_finding
 from .scanners import scan_skill_markdown, scan_structured_file
+from .suppress import apply_baseline, apply_suppressions
 
 _SKIP_DIRS = {
     ".git",
@@ -139,10 +140,17 @@ def scan_text(content: str, *, path: str = "SKILL.md", kind: str = "auto") -> tu
     return detected, scan_skill_markdown(content, path, require_frontmatter=False)
 
 
-def scan_paths(paths: list[str], *, kind: str = "auto") -> dict[str, Any]:
+def scan_paths(
+    paths: list[str],
+    *,
+    kind: str = "auto",
+    baseline: set[str] | None = None,
+    inline_suppressions: bool = True,
+) -> dict[str, Any]:
     files = collect_files(paths)
     file_entries: list[dict[str, Any]] = []
     all_findings: list[Finding] = []
+    suppressed_inline = 0
     for p in files:
         p_str = str(p)
         try:
@@ -153,6 +161,20 @@ def scan_paths(paths: list[str], *, kind: str = "auto") -> dict[str, Any]:
             file_entries.append({"path": p_str, "kind": "unknown", "findings": 1})
             continue
         detected, findings = scan_text(text, path=p_str, kind=kind)
+        if inline_suppressions:
+            findings, n = apply_suppressions(text, p_str, findings)
+            suppressed_inline += n
         all_findings.extend(findings)
         file_entries.append({"path": p_str, "kind": detected, "findings": len(findings)})
-    return build_report(file_entries, all_findings, offline=True)
+    baselined = 0
+    if baseline is not None:
+        all_findings, baselined = apply_baseline(all_findings, baseline)
+        counts: dict[str, int] = {}
+        for f in all_findings:
+            counts[f.path] = counts.get(f.path, 0) + 1
+        for entry in file_entries:
+            entry["findings"] = counts.get(entry["path"], 0)
+    rep = build_report(file_entries, all_findings, offline=True)
+    rep["summary"]["suppressed_inline"] = suppressed_inline
+    rep["summary"]["baselined"] = baselined
+    return rep

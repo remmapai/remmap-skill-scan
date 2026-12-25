@@ -16,10 +16,13 @@ remmap-skill-scan scan path/to/skills/
 # Output SARIF 2.1.0 for GitHub Code Scanning
 remmap-skill-scan scan . --format sarif --output skill-scan.sarif
 
+# Compare against a baseline of accepted findings
+remmap-skill-scan scan . --baseline .skill-scan-baseline.json
+
 # Gate CI on warnings and errors
 remmap-skill-scan scan . --fail-on warning
 
-# List all 21 security rules (SKL000-SKL020)
+# List all 27 security rules (SKL000-SKL026)
 remmap-skill-scan list-rules
 
 # Run as an offline read-only stdio MCP server
@@ -30,7 +33,7 @@ remmap-skill-scan mcp-server
 
 - `scan_content`: Scan raw `SKILL.md`, `AGENTS.md`, agent manifest, or MCP config text offline (`content`, optional `kind`, `filename`).
 - `scan_path`: Scan a local file or directory path offline (`path`, optional `kind`).
-- `list_rules`: Return the complete rule catalog (`SKL000`–`SKL020`).
+- `list_rules`: Return the complete rule catalog (`SKL000`–`SKL026`).
 
 ## Exit Codes
 
