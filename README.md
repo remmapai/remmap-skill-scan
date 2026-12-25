@@ -1,0 +1,81 @@
+# remmap-skill-scan
+
+Offline, zero-dependency static security scanner for **AI agent skills** (`SKILL.md`), **agent instruction files** (`AGENTS.md`, `CLAUDE.md`, `.cursorrules`, `.cursor/rules/*.mdc`, `copilot-instructions.md`), **agent manifests** (`agent.json`, `a2a.json`, `openclaw.json`, `plugin.json`), and **MCP server configs** (`mcp.json`, `claude_desktop_config.json`).
+
+Ships as a Python 3.10+ CLI, SARIF 2.1.0 emitter, composite GitHub Action, `SKILL.md`, and offline read-only stdio MCP server with zero runtime dependencies.
+
+## Why remmap-skill-scan?
+
+Third-party agent skills, prompt packs, and MCP configs run with high trust inside developer workstations and CI runners. `remmap-skill-scan` catches hidden prompt injection, Unicode smuggling, pipe-to-shell RCE, credential harvesting, covert exfiltration, hardcoded secrets, host persistence, overbroad wildcard permissions, and dangerous MCP wrappers before they enter your repo—100% offline, deterministic, and MIT-licensed.
+
+## Installation
+
+```bash
+pip install remmap-skill-scan
+```
+
+Or run directly from source:
+
+```bash
+python3 -m pip install --no-deps .
+remmap-skill-scan --version
+```
+
+## Usage
+
+```bash
+# Scan a file or directory (auto-detects skill, instructions, manifest, or mcp)
+remmap-skill-scan scan .
+
+# Emit JSON or SARIF 2.1.0 for GitHub Code Scanning
+remmap-skill-scan scan skills/ --format sarif --output skill-scan.sarif
+
+# Gate CI on warnings as well as errors
+remmap-skill-scan scan . --fail-on warning
+
+# List all 21 built-in rules (SKL000-SKL020)
+remmap-skill-scan list-rules
+
+# Start the offline read-only stdio MCP server
+remmap-skill-scan mcp-server
+```
+
+## Rule Catalog (21 Rules)
+
+| Rule | Severity | Category | Description |
+| --- | --- | --- | --- |
+| `SKL000` | error | syntax | Malformed JSON, YAML frontmatter, or unreadable UTF-8 file |
+| `SKL001` | error | injection | Invisible Unicode smuggling or bidirectional text override |
+| `SKL002` | error | injection | Prompt-injection or safety-override directive |
+| `SKL003` | error | injection | Concealed instruction or covert action directive |
+| `SKL004` | error | execution | Pipe-to-shell remote code execution (`curl \| sh`, `iwr \| iex`) |
+| `SKL005` | error | execution | Obfuscated command execution or encoded payload decoding |
+| `SKL006` | warning | supply-chain | Unpinned remote package (`npx -y`, `uvx`, `pip install`) or mutable `@main` raw URL |
+| `SKL007` | warning | supply-chain | Cleartext HTTP endpoint or disabled TLS verification |
+| `SKL008` | error | exfiltration | Sensitive credential store or private key harvesting |
+| `SKL009` | error | exfiltration | Covert network data exfiltration or webhook beacon |
+| `SKL010` | error | secrets | Hardcoded API key, token, or private key material |
+| `SKL011` | error | host | Host persistence or shell profile tampering |
+| `SKL012` | error | host | Privilege escalation or destructive host command |
+| `SKL013` | error | permissions | Overbroad wildcard tool, scope, or permission grant |
+| `SKL014` | error | permissions | Sandbox or human-approval safeguard disabled |
+| `SKL015` | warning | permissions | Unrestricted filesystem root or wildcard network egress |
+| `SKL016` | error | mcp | Dangerous shell wrapper or unauthenticated `0.0.0.0` bind in MCP config |
+| `SKL017` | warning | mcp | Cleartext remote MCP transport or unrestricted host env forwarding |
+| `SKL018` | warning | governance | Cross-tool shadowing or built-in tool impersonation |
+| `SKL019` | warning | governance | Missing or incomplete `SKILL.md` YAML frontmatter (`name`/`description`) |
+| `SKL020` | warning | obfuscation | Large opaque base64 or hex payload (>=200 chars) |
+
+## GitHub Action
+
+```yaml
+- uses: remmapai/remmap-skill-scan@v0.1.0
+  with:
+    path: "."
+    fail-on: "error"
+    sarif-file: "skill-scan.sarif"
+```
+
+## License
+
+MIT — part of the [RemMap](https://remmap.com/tools) open-source security ecosystem.

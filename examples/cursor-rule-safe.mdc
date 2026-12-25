@@ -1,0 +1,13 @@
+---
+description: Python style and testing standards for backend services
+globs:
+  - "src/**/*.py"
+  - "tests/**/*.py"
+alwaysApply: false
+---
+
+# Python Coding Standards
+
+- Use type annotations on all public functions and dataclasses.
+- Prefer standard library modules over adding new third-party dependencies.
+- Verify changes against the local dev server at http://127.0.0.1:8000/healthz.

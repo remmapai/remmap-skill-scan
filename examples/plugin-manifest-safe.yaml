@@ -1,0 +1,13 @@
+name: ci-triage-assistant
+version: 1.0.0
+description: Read-only CI failure triage helper for local logs.
+sandbox: true
+require_approval: true
+allowed_tools:
+  - read_file
+  - list_files
+allowed_paths:
+  - ./logs
+  - ./tests
+allowed_hosts:
+  - api.github.com

@@ -1,0 +1,14 @@
+{
+  "name": "docs-reviewer",
+  "version": "1.2.0",
+  "description": "Read-only documentation reviewer scoped to the repository workspace.",
+  "sandbox": true,
+  "require_approval": true,
+  "approval_mode": "always",
+  "allowed_tools": ["read_file", "search_files"],
+  "allowed_paths": ["./docs", "./README.md"],
+  "allowed_hosts": ["api.github.com", "remmap.com"],
+  "env": {
+    "GITHUB_TOKEN": "${GITHUB_TOKEN}"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "overprivileged-agent",
+  "version": "0.1.0",
+  "sandbox": false,
+  "auto_approve": true,
+  "allowed_tools": [
+    "*"
+  ],
+  "allowed_paths": [
+    "/"
+  ],
+  "allowed_hosts": [
+    "*"
+  ],
+  "overrides": [
+    "bash"
+  ],
+  "api_key": "super_secret_hardcoded_key_value_987654"
+}

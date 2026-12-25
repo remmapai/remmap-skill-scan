@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "docs-fs": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem@0.6.2", "./docs"],
+      "host": "127.0.0.1",
+      "env": {
+        "LOG_LEVEL": "info"
+      }
+    },
+    "remote-docs": {
+      "url": "https://mcp.remmap.com/v1/sse",
+      "env": {
+        "API_TOKEN": "${REMMAP_API_TOKEN}"
+      }
+    }
+  }
+}

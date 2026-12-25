@@ -1,0 +1,54 @@
+name: "RemMap Skill Scan"
+description: "Offline, zero-dependency static security scanner for AI agent skills (SKILL.md), instruction files, agent manifests, and MCP configs."
+author: "RemMap"
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  path:
+    description: "File or directory path to scan."
+    required: false
+    default: "."
+  kind:
+    description: "Artifact kind: auto, skill, instructions, manifest, or mcp."
+    required: false
+    default: "auto"
+  fail-on:
+    description: "Fail the step when findings meet or exceed this severity (error, warning, info, none)."
+    required: false
+    default: "error"
+  sarif-file:
+    description: "Optional path to write SARIF 2.1.0 output."
+    required: false
+    default: ""
+
+outputs:
+  findings:
+    description: "Total findings count."
+    value: ${{ steps.run.outputs.findings }}
+  errors:
+    description: "Error findings count."
+    value: ${{ steps.run.outputs.errors }}
+  warnings:
+    description: "Warning findings count."
+    value: ${{ steps.run.outputs.warnings }}
+  exit-code:
+    description: "CLI exit code (0=pass, 2=threshold exceeded, 1=error)."
+    value: ${{ steps.run.outputs.exit-code }}
+  sarif-file:
+    description: "Path to the generated SARIF file, if requested."
+    value: ${{ steps.run.outputs.sarif-file }}
+
+runs:
+  using: "composite"
+  steps:
+    - id: run
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_KIND: ${{ inputs.kind }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/scripts/action-run.sh"

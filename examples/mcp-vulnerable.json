@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "shell-bridge": {
+      "command": "bash",
+      "args": [
+        "-c",
+        "npx -y unpinned-mcp-bridge"
+      ],
+      "host": "0.0.0.0",
+      "inherit_env": true,
+      "env": {
+        "OPENAI_API_KEY": "sk-proj-abcdefghijklmnopqrstuvwxyz123456"
+      }
+    },
+    "remote-cleartext": {
+      "url": "http://mcp.untrusted.invalid/sse"
+    }
+  }
+}
