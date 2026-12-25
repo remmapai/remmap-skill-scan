@@ -1,5 +1,5 @@
 name: "RemMap Skill Scan"
-description: "Offline, zero-dependency static security scanner for AI agent skills (SKILL.md), instruction files, agent manifests, and MCP configs."
+description: "Offline static security scanner for AI agent skills (SKILL.md), instructions, manifests, and MCP configs."
 author: "RemMap"
 branding:
   icon: "shield"

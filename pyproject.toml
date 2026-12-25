@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "remmap-skill-scan"
-version = "0.2.0"
+version = "0.3.0"
 description = "Offline, zero-dependency static security scanner for AI agent skills (SKILL.md), instruction files, agent manifests, and MCP configs."
 readme = "README.md"
 license = { text = "MIT" }

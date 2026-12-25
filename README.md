@@ -100,3 +100,19 @@ A directive naming an unknown rule id is reported as SKL000. Use `--no-inline-su
 ## License
 
 MIT — part of the [RemMap](https://remmap.com/tools) open-source security ecosystem.
+
+
+## What's New in v0.3.0
+
+- **Bounded `.zip` archive scanning:** Scan packaged skill bundles directly (`remmap-skill-scan scan skill-bundle.zip`) with built-in zip-slip traversal detection (`SKL027`) and file-count/uncompressed-byte limits (`SKL028`) using Python stdlib `zipfile`.
+- **Deterministic 0-100 Risk Score & Verdict:** Every scan emits a `0-100` safety score (`100` = cleanest) and plain verdict (`safe`, `caution`, or `do not install`) in text, JSON, Markdown, SARIF `runs[0].properties`, and ASFF output, with `--min-score` and `--fail-on-verdict` CI gates.
+- **Opt-in OSV.dev CVE checks (`--check-osv`):** Default mode remains 100% offline. Pass `--check-osv` to query `https://api.osv.dev/v1/querybatch` for pinned dependencies in `requirements.txt`, `pyproject.toml`, and `package.json` (`SKL029`).
+
+## AWS Security Hub (ASFF)
+
+Emit AWS Security Finding Format (`ASFF 2018-10-08`) JSON directly at $0 and ingest into AWS Security Hub via `aws securityhub batch-import-findings`:
+
+```bash
+remmap-skill-scan scan . --format asff --aws-account-id 123456789012 --aws-region us-east-1 --output findings.asff.json
+aws securityhub batch-import-findings --findings file://<(jq '.Findings' findings.asff.json)
+```

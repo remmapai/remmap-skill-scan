@@ -9,22 +9,22 @@ from pathlib import Path
 
 from . import __version__
 from .engine import scan_paths
-from .suppress import load_baseline, write_baseline
 from .mcp_server import serve as serve_mcp
-from .report import render
+from .report import render, verdict_exceeds_threshold
 from .rules import RULES, Finding, exceeds_threshold
+from .suppress import load_baseline, write_baseline
 
 
 def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="remmap-skill-scan",
-        description="Offline, zero-dependency static security scanner for AI agent skills, instruction files, manifests, and MCP configs.",
+        description="Offline, zero-dependency static security scanner for AI agent skills, instruction files, manifests, archives, and MCP configs.",
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = p.add_subparsers(dest="command")
 
-    p_scan = sub.add_parser("scan", help="Scan agent skills, instruction files, manifests, or MCP configs.")
-    p_scan.add_argument("paths", nargs="+", help="File(s) or directory path(s) to scan.")
+    p_scan = sub.add_parser("scan", help="Scan agent skills, instruction files, manifests, .zip archives, or MCP configs.")
+    p_scan.add_argument("paths", nargs="+", help="File(s), .zip archive(s), or directory path(s) to scan.")
     p_scan.add_argument(
         "--kind",
         choices=("auto", "skill", "instructions", "manifest", "mcp"),
@@ -34,7 +34,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_scan.add_argument(
         "--format",
         dest="fmt",
-        choices=("text", "json", "sarif"),
+        choices=("text", "json", "markdown", "md", "sarif", "asff"),
         default="text",
         help="Output format (default: text).",
     )
@@ -44,6 +44,25 @@ def _build_parser() -> argparse.ArgumentParser:
         default="error",
         help="Exit 2 if any finding is at or above this severity (default: error).",
     )
+    p_scan.add_argument(
+        "--fail-on-verdict",
+        choices=("none", "caution", "do-not-install", "do not install"),
+        default="none",
+        help="Exit 2 if the overall verdict meets or exceeds this threshold (default: none).",
+    )
+    p_scan.add_argument(
+        "--min-score",
+        type=int,
+        default=None,
+        help="Exit 2 if the 0-100 risk score is below this integer threshold.",
+    )
+    p_scan.add_argument(
+        "--check-osv",
+        action="store_true",
+        help="Opt-in online check: query https://api.osv.dev/v1/querybatch for pinned dependencies in requirements.txt, pyproject.toml, and package.json.",
+    )
+    p_scan.add_argument("--aws-account-id", default="000000000000", help="AWS account ID for --format asff (default: 000000000000).")
+    p_scan.add_argument("--aws-region", default="us-east-1", help="AWS region for --format asff (default: us-east-1).")
     p_scan.add_argument("--output", "-o", help="Write report to a file instead of stdout.")
     p_scan.add_argument("--baseline", help="JSON baseline (a previous JSON report or baseline file); matching findings are omitted.")
     p_scan.add_argument("--write-baseline", metavar="FILE", help="Write current findings to FILE as a baseline and exit 0.")
@@ -87,6 +106,7 @@ def main(argv: list[str] | None = None) -> int:
                 kind=args.kind,
                 baseline=baseline,
                 inline_suppressions=not args.no_inline_suppressions,
+                check_osv=args.check_osv,
             )
             if args.write_baseline:
                 write_baseline(
@@ -111,7 +131,12 @@ def main(argv: list[str] | None = None) -> int:
             sys.stderr.write(f"error: {exc}\n")
             return 1
 
-        out_text = render(rep, args.fmt)
+        out_text = render(
+            rep,
+            args.fmt,
+            aws_account_id=args.aws_account_id,
+            aws_region=args.aws_region,
+        )
         if args.output:
             Path(args.output).write_text(out_text, encoding="utf-8")
         else:
@@ -130,6 +155,10 @@ def main(argv: list[str] | None = None) -> int:
             for f in rep["findings"]
         ]
         if exceeds_threshold(findings, args.fail_on):
+            return 2
+        if verdict_exceeds_threshold(rep["verdict"], args.fail_on_verdict):
+            return 2
+        if args.min_score is not None and rep["score"] < args.min_score:
             return 2
         return 0
 

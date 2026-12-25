@@ -165,6 +165,24 @@ RULES: dict[str, dict[str, str]] = {
         "title": "Mixed-script word using Cyrillic or Greek homoglyphs",
         "help": "Replace look-alike Cyrillic or Greek letters inside Latin words with plain ASCII so keyword checks and reviewers see the real text.",
     },
+    "SKL027": {
+        "severity": "error",
+        "category": "supply-chain",
+        "title": "Unsafe archive entry or zip-slip path traversal",
+        "help": "Reject archives containing absolute paths, drive letters, or '..' traversal segments; repackage skill archives with clean relative paths.",
+    },
+    "SKL028": {
+        "severity": "warning",
+        "category": "archive",
+        "title": "Archive scan limit reached",
+        "help": "The archive exceeded file-count or uncompressed-size safety bounds; inspect the archive contents manually before installing.",
+    },
+    "SKL029": {
+        "severity": "error",
+        "category": "supply-chain",
+        "title": "Known vulnerability (OSV.dev) in declared dependency",
+        "help": "Upgrade the affected dependency to a patched version listed in OSV.dev before installing or running this skill.",
+    },
     "SKL020": {
         "severity": "warning",
         "category": "obfuscation",

@@ -56,7 +56,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "list_rules",
-        "description": "Return all built-in agent skill and manifest security rules (SKL000-SKL020).",
+        "description": "Return all built-in agent skill and manifest security rules (SKL000-SKL029).",
         "inputSchema": {"type": "object", "properties": {}},
     },
 ]
