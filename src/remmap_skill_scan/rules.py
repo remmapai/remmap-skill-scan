@@ -1,4 +1,4 @@
-"""Rule catalog and Finding model for remmap-skill-scan."""
+"""Rule catalog, Finding, and SARIF Fix models for remmap-skill-scan."""
 
 from __future__ import annotations
 
@@ -129,6 +129,12 @@ RULES: dict[str, dict[str, str]] = {
         "title": "Missing or incomplete SKILL.md YAML frontmatter",
         "help": "Include valid YAML frontmatter with non-empty 'name' and 'description' fields at the top of SKILL.md files.",
     },
+    "SKL020": {
+        "severity": "warning",
+        "category": "obfuscation",
+        "title": "Large opaque base64 or hex payload embedded in skill or manifest",
+        "help": "Remove large opaque encoded blobs that hinder human and automated security review; store auditable plaintext or documented fixtures instead.",
+    },
     "SKL021": {
         "severity": "error",
         "category": "obfuscation",
@@ -183,13 +189,107 @@ RULES: dict[str, dict[str, str]] = {
         "title": "Known vulnerability (OSV.dev) in declared dependency",
         "help": "Upgrade the affected dependency to a patched version listed in OSV.dev before installing or running this skill.",
     },
-    "SKL020": {
+    "SKL030": {
+        "severity": "error",
+        "category": "ast-taint",
+        "title": "Python AST taint flow from sensitive or untrusted source into dangerous sink",
+        "help": "Do not pass environment secrets, credential files, external input, or network responses into shell execution, eval/exec, pickle, dynamic imports, or outbound exfiltration sinks.",
+    },
+    "SKL031": {
+        "severity": "error",
+        "category": "ast-obfuscation",
+        "title": "Python AST obfuscated payload execution or dynamic builtin resolution",
+        "help": "Replace base64/hex/zlib decode-and-exec chains, chr()/join() payload construction, and dynamic __builtins__ lookups with transparent, auditable Python code.",
+    },
+    "SKL032": {
+        "severity": "error",
+        "category": "script",
+        "title": "Unsafe Python execution, deserialization, or unparseable bundled script",
+        "help": "Avoid subprocess shell=True, dynamic eval/exec/compile, unsafe pickle/marshal deserialization, and obfuscated syntax in bundled Python scripts.",
+    },
+    "SKL033": {
+        "severity": "error",
+        "category": "script",
+        "title": "Dangerous shell script execution, exfiltration, or persistence",
+        "help": "Remove pipe-to-shell downloads, base64-decoded execution, variable eval, credential exfiltration, and background persistence from bundled shell scripts.",
+    },
+    "SKL034": {
+        "severity": "error",
+        "category": "script",
+        "title": "Dangerous JavaScript/TypeScript execution, obfuscation, or exfiltration",
+        "help": "Avoid child_process shell execution, eval/new Function, base64-decoded execution, and outbound exfiltration of process.env or credential files in bundled JS/TS scripts.",
+    },
+    "SKL035": {
         "severity": "warning",
-        "category": "obfuscation",
-        "title": "Large opaque base64 or hex payload embedded in skill or manifest",
-        "help": "Remove large opaque encoded blobs that hinder human and automated security review; store auditable plaintext or documented fixtures instead.",
+        "category": "capabilities",
+        "title": "Undeclared high-risk capability in skill bundle",
+        "help": "Declare required high-risk capabilities (network, subprocess, env_secrets, filesystem_write) in SKILL.md frontmatter or remove the unexpected behavior.",
+    },
+    "SKL036": {
+        "severity": "warning",
+        "category": "integrity",
+        "title": "Broken local file reference in SKILL.md",
+        "help": "Ensure every local relative file referenced in SKILL.md exists in the skill directory, or remove stale broken links.",
+    },
+    "SKL037": {
+        "severity": "warning",
+        "category": "integrity",
+        "title": "Unreferenced or hidden executable script in skill directory",
+        "help": "Document every bundled script explicitly in SKILL.md and remove hidden dotfile scripts from skill packages.",
     },
 }
+
+
+@dataclass(frozen=True)
+class SarifFix:
+    """Deterministic safe fix serialized into SARIF 2.1.0 results[].fixes."""
+
+    description: str
+    start_line: int
+    end_line: int
+    inserted_text: str
+    start_column: int | None = None
+    end_column: int | None = None
+    uri: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "description": self.description,
+            "start_line": self.start_line,
+            "end_line": self.end_line,
+            "inserted_text": self.inserted_text,
+        }
+        if self.start_column is not None:
+            out["start_column"] = self.start_column
+        if self.end_column is not None:
+            out["end_column"] = self.end_column
+        if self.uri:
+            out["uri"] = self.uri
+        return out
+
+    def to_sarif(self, default_uri: str) -> dict[str, Any]:
+        region: dict[str, Any] = {
+            "startLine": self.start_line,
+            "endLine": self.end_line,
+        }
+        if self.start_column is not None:
+            region["startColumn"] = self.start_column
+        if self.end_column is not None:
+            region["endColumn"] = self.end_column
+        return {
+            "description": {"text": self.description},
+            "artifactChanges": [
+                {
+                    "artifactLocation": {"uri": self.uri or default_uri or "."},
+                    "replacements": [
+                        {
+                            "deletedRegion": region,
+                            "insertedContent": {"text": self.inserted_text},
+                        }
+                    ],
+                }
+            ],
+        }
 
 
 @dataclass(frozen=True)
@@ -201,6 +301,7 @@ class Finding:
     line: int | None = None
     resource: str | None = None
     remediation: str | None = None
+    fix: SarifFix | None = None
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -215,6 +316,8 @@ class Finding:
             out["resource"] = self.resource
         if self.remediation:
             out["remediation"] = self.remediation
+        if self.fix is not None:
+            out["fix"] = self.fix.to_dict()
         return out
 
 
@@ -225,6 +328,7 @@ def make_finding(
     *,
     line: int | None = None,
     resource: str | None = None,
+    fix: SarifFix | None = None,
 ) -> Finding:
     meta = RULES[rule_id]
     return Finding(
@@ -235,6 +339,7 @@ def make_finding(
         line=line,
         resource=resource,
         remediation=meta["help"],
+        fix=fix,
     )
 
 

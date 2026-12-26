@@ -22,7 +22,7 @@ remmap-skill-scan scan . --baseline .skill-scan-baseline.json
 # Gate CI on warnings and errors
 remmap-skill-scan scan . --fail-on warning
 
-# List all 27 security rules (SKL000-SKL026)
+# List all 38 security rules (SKL000-SKL037)
 remmap-skill-scan list-rules
 
 # Run as an offline read-only stdio MCP server
@@ -33,7 +33,7 @@ remmap-skill-scan mcp-server
 
 - `scan_content`: Scan raw `SKILL.md`, `AGENTS.md`, agent manifest, or MCP config text offline (`content`, optional `kind`, `filename`).
 - `scan_path`: Scan a local file or directory path offline (`path`, optional `kind`).
-- `list_rules`: Return the complete rule catalog (`SKL000`–`SKL026`).
+- `list_rules`: Return the complete rule catalog (`SKL000`–`SKL037`).
 
 ## Exit Codes
 

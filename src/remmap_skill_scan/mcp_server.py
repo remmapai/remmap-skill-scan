@@ -25,7 +25,7 @@ TOOLS: list[dict[str, Any]] = [
                 "content": {"type": "string", "description": "Raw file content to scan."},
                 "kind": {
                     "type": "string",
-                    "enum": ["auto", "skill", "instructions", "manifest", "mcp"],
+                    "enum": ["auto", "skill", "instructions", "manifest", "mcp", "python", "shell", "javascript"],
                     "default": "auto",
                     "description": "Artifact kind (default: auto).",
                 },
@@ -47,7 +47,7 @@ TOOLS: list[dict[str, Any]] = [
                 "path": {"type": "string", "description": "File or directory path to scan."},
                 "kind": {
                     "type": "string",
-                    "enum": ["auto", "skill", "instructions", "manifest", "mcp"],
+                    "enum": ["auto", "skill", "instructions", "manifest", "mcp", "python", "shell", "javascript"],
                     "default": "auto",
                 },
             },
@@ -56,7 +56,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "list_rules",
-        "description": "Return all built-in agent skill and manifest security rules (SKL000-SKL029).",
+        "description": "Return all built-in agent skill and manifest security rules (SKL000-SKL037).",
         "inputSchema": {"type": "object", "properties": {}},
     },
 ]
@@ -86,7 +86,7 @@ def call_tool(name: str, args: dict[str, Any]) -> tuple[Any, bool]:
         if not isinstance(content, str):
             raise ValueError("content must be a string")
         kind = str(args.get("kind") or "auto")
-        if kind not in ("auto", "skill", "instructions", "manifest", "mcp"):
+        if kind not in ("auto", "skill", "instructions", "manifest", "mcp", "python", "shell", "javascript"):
             raise ValueError("kind must be one of auto, skill, instructions, manifest, mcp")
         filename = str(args.get("filename") or "SKILL.md")
         detected, findings = scan_text(content, path=filename, kind=kind)
@@ -99,7 +99,7 @@ def call_tool(name: str, args: dict[str, Any]) -> tuple[Any, bool]:
         if not isinstance(path, str) or not path.strip():
             raise ValueError("path must be a non-empty string")
         kind = str(args.get("kind") or "auto")
-        if kind not in ("auto", "skill", "instructions", "manifest", "mcp"):
+        if kind not in ("auto", "skill", "instructions", "manifest", "mcp", "python", "shell", "javascript"):
             raise ValueError("kind must be one of auto, skill, instructions, manifest, mcp")
         rep = scan_paths([path], kind=kind)
         return rep, False

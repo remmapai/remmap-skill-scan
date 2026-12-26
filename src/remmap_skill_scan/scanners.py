@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .parser import ParseError, extract_frontmatter, parse_json_with_lines, parse_simple_yaml
-from .rules import Finding, make_finding
+from .rules import Finding, SarifFix, make_finding
 
 BIDI_RE = re.compile(r"[\u202a-\u202e\u2066-\u2069]")
 TAG_BLOCK_RE = re.compile(r"[\U000e0000-\U000e007f]")
@@ -235,10 +235,33 @@ def _scan_text_lines(text: str, path: str, findings: list[Finding]) -> None:
         for m in HTTP_URL_RE.finditer(line):
             host = m.group(1).split(":")[0].lower()
             if host and host not in SAFE_HTTP_HOSTS and not host.endswith(".local"):
-                findings.append(make_finding("SKL007", f"Cleartext external HTTP endpoint 'http://{host}' detected; use HTTPS.", path, line=lno))
+                http_fix = SarifFix(
+                    description="Upgrade cleartext http:// URL to https://.",
+                    start_line=lno,
+                    end_line=lno,
+                    start_column=m.start() + 1,
+                    end_column=m.start() + 8,
+                    inserted_text="https://",
+                    uri=path,
+                )
+                findings.append(make_finding("SKL007", f"Cleartext external HTTP endpoint 'http://{host}' detected; use HTTPS.", path, line=lno, fix=http_fix))
                 break
-        if TLS_DISABLE_RE.search(line):
-            findings.append(make_finding("SKL007", "TLS certificate verification disabled.", path, line=lno))
+        tls_m = TLS_DISABLE_RE.search(line)
+        if tls_m:
+            tls_fix = None
+            if "verify=False" in tls_m.group(0):
+                idx_v = line.find("verify=False")
+                if idx_v >= 0:
+                    tls_fix = SarifFix(
+                        description="Enable TLS certificate verification (verify=True).",
+                        start_line=lno,
+                        end_line=lno,
+                        start_column=idx_v + 1,
+                        end_column=idx_v + len("verify=False") + 1,
+                        inserted_text="verify=True",
+                        uri=path,
+                    )
+            findings.append(make_finding("SKL007", "TLS certificate verification disabled.", path, line=lno, fix=tls_fix))
 
         if CRED_HARVEST_RE.search(line):
             findings.append(make_finding("SKL008", "Sensitive credential store, private key, or .env harvesting pattern detected.", path, line=lno))
@@ -389,7 +412,16 @@ def scan_skill_markdown(text: str, path: str, *, require_frontmatter: bool = Tru
 
     if require_frontmatter:
         if not fm.present:
-            findings.append(make_finding("SKL019", "SKILL.md is missing required YAML frontmatter ('name' and 'description').", path, line=1))
+            fm_fix = SarifFix(
+                description="Add required YAML frontmatter with name and description.",
+                start_line=1,
+                end_line=1,
+                start_column=1,
+                end_column=1,
+                inserted_text="---\nname: skill-name\ndescription: Describe what this skill does.\n---\n\n",
+                uri=path,
+            )
+            findings.append(make_finding("SKL019", "SKILL.md is missing required YAML frontmatter ('name' and 'description').", path, line=1, fix=fm_fix))
         else:
             name_val = fm.data.get("name")
             desc_val = fm.data.get("description")

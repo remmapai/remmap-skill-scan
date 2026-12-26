@@ -2,7 +2,7 @@
 
 Offline, zero-dependency static security scanner for **AI agent skills** (`SKILL.md`), **agent instruction files** (`AGENTS.md`, `CLAUDE.md`, `.cursorrules`, `.cursor/rules/*.mdc`, `copilot-instructions.md`), **agent manifests** (`agent.json`, `a2a.json`, `openclaw.json`, `plugin.json`), and **MCP server configs** (`mcp.json`, `claude_desktop_config.json`).
 
-Current release: **v0.3.0** with **30 built-in rules (`SKL000`–`SKL029`)**. Ships as a Python 3.10+ CLI, SARIF 2.1.0 and AWS Security Hub (ASFF) emitter, composite GitHub Action, `SKILL.md`, and offline read-only stdio MCP server with zero runtime dependencies.
+Current release: **v0.4.0** with **38 built-in rules (`SKL000`–`SKL037`)**. Ships as a Python 3.10+ CLI, SARIF 2.1.0 and AWS Security Hub (ASFF) emitter, composite GitHub Action, `SKILL.md`, and offline read-only stdio MCP server with zero runtime dependencies.
 
 ## Why remmap-skill-scan?
 
@@ -51,7 +51,13 @@ remmap-skill-scan scan . --fail-on-verdict caution
 # Gate CI on warnings as well as errors
 remmap-skill-scan scan . --fail-on warning
 
-# List all 30 built-in rules (SKL000-SKL029)
+# Print the synthesized skill capability manifest (or JSON with --format json)
+remmap-skill-scan scan skills/my-skill/ --manifest
+
+# PR diff mode: scan only files changed since origin/main
+remmap-skill-scan scan . --changed-since origin/main
+
+# List all 38 built-in rules (SKL000-SKL037)
 
 # Record current findings as a baseline, then fail only on new findings
 remmap-skill-scan scan . --write-baseline .skill-scan-baseline.json
@@ -62,7 +68,7 @@ remmap-skill-scan list-rules
 remmap-skill-scan mcp-server
 ```
 
-## Rule Catalog (30 Rules)
+## Rule Catalog (38 Rules)
 
 | Rule | Severity | Category | Description |
 | --- | --- | --- | --- |
@@ -96,6 +102,14 @@ remmap-skill-scan mcp-server
 | `SKL027` | error | supply-chain | Unsafe archive entry or zip-slip path traversal |
 | `SKL028` | warning | archive | Archive scan limit reached |
 | `SKL029` | error | supply-chain | Known vulnerability (OSV.dev) in declared dependency |
+| `SKL030` | error | ast-taint | Python AST taint flow from sensitive/untrusted source into dangerous sink |
+| `SKL031` | error | ast-obfuscation | Python AST obfuscated payload execution or dynamic `__builtins__` lookup |
+| `SKL032` | error | script | Unsafe Python execution, deserialization, or unparseable bundled script |
+| `SKL033` | error | script | Dangerous shell script execution, exfiltration, or persistence |
+| `SKL034` | error | script | Dangerous JS/TS execution, obfuscation, or exfiltration |
+| `SKL035` | warning | capabilities | Undeclared high-risk capability in skill bundle |
+| `SKL036` | warning | integrity | Broken local file reference in `SKILL.md` |
+| `SKL037` | warning | integrity | Unreferenced or hidden executable script in skill directory |
 
 ## Suppressions and Baselines
 
@@ -125,7 +139,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: remmapai/remmap-skill-scan@v0.3.0
+      - uses: remmapai/remmap-skill-scan@v0.4.0
         with:
           path: "."
           fail-on: "error"
@@ -137,6 +151,14 @@ jobs:
         with:
           sarif_file: skill-scan.sarif
 ```
+
+## What's New in v0.4.0
+
+- **Python stdlib AST analyzer (`SKL030`–`SKL032`):** Safely parses bundled `.py` scripts with Python's `ast` module, traces intra-procedural taint from `os.environ`, credential files (`~/.ssh`, `~/.aws`, `.env`, kubeconfig), `sys.argv`, and network responses into `subprocess`, `os.system`, `eval`/`exec`, `pickle.loads`, dynamic imports, and outbound network exfiltration sinks, and detects `base64`/`chr()`/`__builtins__` obfuscation.
+- **Token-aware Shell & JS/TS analyzers (`SKL033`–`SKL034`):** Comment-aware analyzers for `.sh`/`.bash`/`.zsh` and `.js`/`.mjs`/`.cjs`/`.ts` scripts catching `curl|sh`, `base64 -d | sh`, dynamic `eval`, credential exfiltration, background persistence (`nohup`, `crontab`, `launchctl`), `child_process`, `new Function`, and `process.env` exfiltration.
+- **Skill Capability Manifest & Frontmatter Diff (`SKL035`, `--manifest`):** Synthesizes a structured capability manifest (`network`, `filesystem_read`, `filesystem_write`, `subprocess`, `env_secrets`, `mcp_tools`) across every file in a skill bundle, exposes it in JSON and `--manifest`, and flags undeclared high-risk capabilities.
+- **Referenced File Integrity (`SKL036`–`SKL037`):** Verifies local files referenced in `SKILL.md` exist and flags unreferenced or hidden dotfile scripts in skill directories.
+- **PR Diff Mode (`--changed-since <git-ref>`) & SARIF 2.1.0 `fixes`:** Restricts CI scans to files changed relative to a git ref and emits deterministic SARIF 2.1.0 `fixes` for safe remediations (`shell=False`, `https://`, `verify=True`, missing frontmatter, and undeclared capabilities).
 
 ## What's New in v0.3.0
 

@@ -27,7 +27,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_scan.add_argument("paths", nargs="+", help="File(s), .zip archive(s), or directory path(s) to scan.")
     p_scan.add_argument(
         "--kind",
-        choices=("auto", "skill", "instructions", "manifest", "mcp"),
+        choices=("auto", "skill", "instructions", "manifest", "mcp", "python", "shell", "javascript"),
         default="auto",
         help="Artifact type (default: auto).",
     )
@@ -71,6 +71,17 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Do not honor 'remmap-skill-scan:ignore' comments in scanned files.",
     )
+    p_scan.add_argument(
+        "--changed-since",
+        metavar="GIT_REF",
+        default=None,
+        help="PR diff mode: only scan files added, copied, modified, or renamed relative to GIT_REF.",
+    )
+    p_scan.add_argument(
+        "--manifest",
+        action="store_true",
+        help="Display the synthesized skill capability manifest (or output only the manifest when used with --format json).",
+    )
 
     p_rules = sub.add_parser("list-rules", help="List all built-in security rules.")
     p_rules.add_argument("--format", dest="fmt", choices=("text", "json"), default="text")
@@ -107,6 +118,7 @@ def main(argv: list[str] | None = None) -> int:
                 baseline=baseline,
                 inline_suppressions=not args.no_inline_suppressions,
                 check_osv=args.check_osv,
+                changed_since=args.changed_since,
             )
             if args.write_baseline:
                 write_baseline(
@@ -136,6 +148,7 @@ def main(argv: list[str] | None = None) -> int:
             args.fmt,
             aws_account_id=args.aws_account_id,
             aws_region=args.aws_region,
+            show_manifest=args.manifest,
         )
         if args.output:
             Path(args.output).write_text(out_text, encoding="utf-8")

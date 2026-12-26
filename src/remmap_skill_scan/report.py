@@ -94,6 +94,9 @@ def render_text(rep: dict[str, Any]) -> str:
         for arch in rep["archives"]:
             lim = f", limits_hit={len(arch['limits_hit'])}" if arch["limits_hit"] else ""
             lines.append(f"  archive: {arch['path']} (files_scanned={arch['files_scanned']}{lim})")
+    if rep.get("changed_since"):
+        cs = rep["changed_since"]
+        lines.append(f"  changed-since: ref={cs['ref']}, scanned={cs['changed_scanned']}/{cs['total_discovered']}")
     if rep.get("osv"):
         osv = rep["osv"]
         err = f", error={osv['error']}" if osv.get("error") else ""
@@ -152,15 +155,40 @@ def to_sarif(rep: dict[str, Any]) -> dict[str, Any]:
         phys: dict[str, Any] = {"artifactLocation": {"uri": f["path"] or "."}}
         if f.get("line"):
             phys["region"] = {"startLine": f["line"]}
-        results.append(
-            {
-                "ruleId": f["rule_id"],
-                "ruleIndex": index.get(f["rule_id"], 0),
-                "level": _SARIF_LEVEL.get(f["severity"], "warning"),
-                "message": {"text": f["message"]},
-                "locations": [{"physicalLocation": phys}],
+        res_item: dict[str, Any] = {
+            "ruleId": f["rule_id"],
+            "ruleIndex": index.get(f["rule_id"], 0),
+            "level": _SARIF_LEVEL.get(f["severity"], "warning"),
+            "message": {"text": f["message"]},
+            "locations": [{"physicalLocation": phys}],
+        }
+        fix_obj = f.get("fix")
+        if isinstance(fix_obj, dict):
+            region: dict[str, Any] = {
+                "startLine": fix_obj["start_line"],
+                "endLine": fix_obj["end_line"],
             }
-        )
+            if fix_obj.get("start_column") is not None:
+                region["startColumn"] = fix_obj["start_column"]
+            if fix_obj.get("end_column") is not None:
+                region["endColumn"] = fix_obj["end_column"]
+            res_item["fixes"] = [
+                {
+                    "description": {"text": fix_obj["description"]},
+                    "artifactChanges": [
+                        {
+                            "artifactLocation": {"uri": fix_obj.get("uri") or f["path"] or "."},
+                            "replacements": [
+                                {
+                                    "deletedRegion": region,
+                                    "insertedContent": {"text": fix_obj["inserted_text"]},
+                                }
+                            ],
+                        }
+                    ],
+                }
+            ]
+        results.append(res_item)
     return {
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
@@ -261,19 +289,47 @@ def to_asff(
     return {"Findings": asff_findings}
 
 
+def render_capability_manifest_text(manifest: dict[str, Any]) -> str:
+    lines = ["Capability Manifest:"]
+    if manifest.get("skill_md"):
+        lines.append(f"  skill_md: {manifest['skill_md']}")
+    lines.append(f"  detected: {', '.join(manifest.get('detected') or []) or 'none'}")
+    lines.append(f"  declared: {', '.join(manifest.get('declared') or []) or 'none'}")
+    undeclared = manifest.get("undeclared_high_risk") or []
+    lines.append(f"  undeclared_high_risk: {', '.join(undeclared) or 'none'}")
+    caps = manifest.get("capabilities") or {}
+    for cap_name, info in caps.items():
+        status = "detected" if info.get("detected") else "absent"
+        if info.get("undeclared"):
+            status += " (UNDECLARED)"
+        elif info.get("declared"):
+            status += " (declared)"
+        lines.append(f"  - {cap_name}: {status} [evidence={info.get('evidence_count', 0)}]")
+    return "\n".join(lines) + "\n"
+
+
 def render(
     rep: dict[str, Any],
     fmt: str,
     *,
     aws_account_id: str = "000000000000",
     aws_region: str = "us-east-1",
+    show_manifest: bool = False,
 ) -> str:
     if fmt == "json":
+        if show_manifest and "capability_manifest" in rep:
+            return json.dumps(rep["capability_manifest"], indent=2, sort_keys=True) + "\n"
         return json.dumps(rep, indent=2, sort_keys=True) + "\n"
     if fmt in ("markdown", "md"):
-        return render_markdown(rep)
+        out = render_markdown(rep)
+        if show_manifest and rep.get("capability_manifest"):
+            out += "\n" + render_capability_manifest_text(rep["capability_manifest"])
+        return out
     if fmt == "sarif":
         return json.dumps(to_sarif(rep), indent=2) + "\n"
     if fmt == "asff":
         return json.dumps(to_asff(rep, aws_account_id=aws_account_id, aws_region=aws_region), indent=2) + "\n"
-    return render_text(rep)
+    out = render_text(rep)
+    if show_manifest and rep.get("capability_manifest"):
+        out += render_capability_manifest_text(rep["capability_manifest"])
+    return out

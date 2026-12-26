@@ -520,7 +520,7 @@ class TestDirectoryAndCLI(unittest.TestCase):
             rc = cli_main(["list-rules", "--format", "json"])
         self.assertEqual(rc, 0)
         parsed = json.loads(buf.getvalue())
-        self.assertEqual(len(parsed), 30)
+        self.assertEqual(len(parsed), 38)
         self.assertIn("SKL000", parsed)
         self.assertIn("SKL020", parsed)
 
@@ -602,7 +602,7 @@ class TestMCPServer(unittest.TestCase):
         resp = handle_request({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "list_rules", "arguments": {}}})
         assert resp is not None
         payload = json.loads(resp["result"]["content"][0]["text"])
-        self.assertEqual(len(payload["rules"]), 30)
+        self.assertEqual(len(payload["rules"]), 38)
 
     def test_tools_call_scan_content(self) -> None:
         resp = handle_request(
