@@ -1,3 +1,15 @@
+> **Archived — Consolidated into Flagship [remmapai/remmap](https://github.com/remmapai/remmap) (`v0.12.0+`)**
+>
+> Full rule parity (SKL001-SKL037) now ships directly inside flagship **RemMap** under the modular `ai-security` module via `remmap skill` (plus unified `remmap scan` and MCP server tools).
+>
+> Install flagship RemMap instead:
+> ```bash
+> pip install remmap
+> remmap skill .
+> ```
+
+---
+
 # remmap-skill-scan
 
 Offline, zero-dependency static security scanner for **AI agent skills** (`SKILL.md`), **agent instruction files** (`AGENTS.md`, `CLAUDE.md`, `.cursorrules`, `.cursor/rules/*.mdc`, `copilot-instructions.md`), **agent manifests** (`agent.json`, `a2a.json`, `openclaw.json`, `plugin.json`), and **MCP server configs** (`mcp.json`, `claude_desktop_config.json`).
